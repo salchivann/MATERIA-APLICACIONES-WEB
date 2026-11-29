@@ -382,22 +382,18 @@ export async function restaurarDatos(datos) {
 }
 
 export const useDB = defineStore('db', () => {
-  const listo = ref(false)
+  const listo = ref(true)
 
   async function cargar() {
     const cacheRaw = localStorage.getItem(CACHE_KEY)
     if (cacheRaw) {
       try {
         aplicarDatos(JSON.parse(cacheRaw))
-        listo.value = true
-        _sincronizar()
-        return
       } catch {
-        // continuar con Firestore
+        // continuar con datos iniciales
       }
     }
-    await _sincronizar()
-    listo.value = true
+    _sincronizar()
   }
 
   async function _sincronizar() {

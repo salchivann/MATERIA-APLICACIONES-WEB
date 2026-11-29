@@ -1,7 +1,8 @@
 ﻿<script setup>
-import { ref, computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { DB, sesionActual, sesionReactiva, buscarAlumno, crearAlumno, crearPaciente, fechaBonita } from '../../stores/db.js'
+import { CORREO } from '../../utils.js'
 import { useAviso } from '../../composables/useAviso.js'
 import MenuLateral from '../../components/MenuLateral.vue'
 
@@ -20,6 +21,14 @@ const semestre = ref('1er')
 const correo = ref('')
 const telefono = ref('')
 const cargando = ref(false)
+const errores = reactive({ nombre: '', cedula: '', correo: '', telefono: '' })
+
+function limpiarErrores() {
+  errores.nombre = ''
+  errores.cedula = ''
+  errores.correo = ''
+  errores.telefono = ''
+}
 
 const pacientesList = computed(() => {
   const misCitas = DB.citas.filter(c => c.profesional === yo)
@@ -48,26 +57,50 @@ const pacientesList = computed(() => {
 })
 
 async function agregarPaciente() {
-  if (nombre.value.trim().length < 4) { aviso('Escribe nombre y apellido', 'err'); return }
-  if (!correo.value.includes('@')) { aviso('Correo no valido', 'err'); return }
-  if (DB.alumnos.some(a => a.correo?.toLowerCase() === correo.value.toLowerCase())) {
-    aviso('Ese correo ya esta registrado', 'err'); return
+  limpiarErrores()
+  const textoNombre = nombre.value.trim()
+  const textoCedula = cedula.value.trim()
+  const textoCorreo = correo.value.trim()
+  const textoTel = telefono.value.trim()
+  let hayError = false
+
+  if (textoNombre.length < 4) {
+    errores.nombre = 'Escribe nombre y apellido'
+    hayError = true
   }
-  if (cedula.value !== '' && DB.alumnos.some(a => a.cedula === cedula.value)) {
-    aviso('Esa cedula ya esta registrada', 'err'); return
+  if (textoCedula !== '' && DB.alumnos.some(a => a.cedula === textoCedula)) {
+    errores.cedula = 'Esa cédula ya está registrada'
+    hayError = true
   }
+  if (!CORREO.test(textoCorreo)) {
+    errores.correo = 'Correo no válido'
+    hayError = true
+  } else if (DB.alumnos.some(a => a.correo?.toLowerCase() === textoCorreo.toLowerCase())) {
+    errores.correo = 'Ese correo ya está registrado'
+    hayError = true
+  }
+  if (textoTel !== '') {
+    const soloNumeros = textoTel.replace(/\D/g, '')
+    if (soloNumeros.length < 7 || soloNumeros.length > 15) {
+      errores.telefono = 'Teléfono no válido'
+      hayError = true
+    }
+  }
+  if (hayError) return
+
   cargando.value = true
   try {
     const alumno = await crearAlumno({
-      nombre: nombre.value.trim(),
-      cedula: cedula.value || '0000000000',
+      nombre: textoNombre,
+      cedula: textoCedula || '0000000000',
       carrera: carrera.value.trim() || 'Por registrar',
       semestre: semestre.value,
-      correo: correo.value.trim(),
-      telefono: telefono.value.trim()
+      correo: textoCorreo,
+      telefono: textoTel
     })
     await crearPaciente(yo, alumno.id)
     nombre.value = ''; cedula.value = ''; carrera.value = ''; correo.value = ''; telefono.value = ''
+    limpiarErrores()
     aviso('Paciente agregado', 'ok')
   } catch (e) {
     aviso('Error: ' + e.message, 'err')
@@ -84,23 +117,39 @@ async function agregarPaciente() {
 
       <div class="tarjeta">
         <h2>Agregar paciente</h2>
-        <form @submit.prevent="agregarPaciente">
+        <form @submit.prevent="agregarPaciente" novalidate>
           <div class="fila-campos">
-            <div class="campo"><label>Nombre completo</label><input v-model="nombre"></div>
-            <div class="campo"><label>Cedula</label><input v-model="cedula"></div>
+            <div class="campo">
+              <label>Nombre completo</label>
+              <input v-model="nombre" @input="errores.nombre = ''">
+              <small v-if="errores.nombre">{{ errores.nombre }}</small>
+            </div>
+            <div class="campo">
+              <label>Cedula</label>
+              <input v-model="cedula" @input="errores.cedula = ''">
+              <small v-if="errores.cedula">{{ errores.cedula }}</small>
+            </div>
           </div>
           <div class="fila-campos">
             <div class="campo"><label>Carrera</label><input v-model="carrera"></div>
             <div class="campo">
               <label>Semestre</label>
               <select v-model="semestre">
-                <option v-for="s in ['1er','2do','3ro','4to','5to','6to','7mo','8vo']" :key="s" :value="s">{{ s }}</option>
+                <option v-for="s in ['1er','2do','3ro','4to','5to','6to','7mo','8vo','9no','10mo']" :key="s" :value="s">{{ s }}</option>
               </select>
             </div>
           </div>
           <div class="fila-campos">
-            <div class="campo"><label>Correo</label><input v-model="correo" type="email"></div>
-            <div class="campo"><label>Telefono</label><input v-model="telefono"></div>
+            <div class="campo">
+              <label>Correo</label>
+              <input v-model="correo" type="email" @input="errores.correo = ''">
+              <small v-if="errores.correo">{{ errores.correo }}</small>
+            </div>
+            <div class="campo">
+              <label>Telefono</label>
+              <input v-model="telefono" @input="errores.telefono = ''">
+              <small v-if="errores.telefono">{{ errores.telefono }}</small>
+            </div>
           </div>
           <button type="submit" :disabled="cargando">{{ cargando ? 'Guardando...' : 'Agregar' }}</button>
         </form>
@@ -132,5 +181,4 @@ async function agregarPaciente() {
     </MenuLateral>
   </div>
 </template>
-
 

@@ -1,5 +1,5 @@
 ﻿<script setup>
-import { ref, computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { DB, sesionActual, buscarPro, buscarAlumno, guardar } from '../../stores/db.js'
 import { CORREO } from '../../utils.js'
@@ -18,7 +18,15 @@ const nombre = ref('')
 const correo = ref('')
 const usuario = ref('')
 const clave = ref('')
-const errorForm = ref('')
+const errores = reactive({ area: '', nombre: '', correo: '', usuario: '', clave: '' })
+
+function limpiarErrores() {
+  errores.area = ''
+  errores.nombre = ''
+  errores.correo = ''
+  errores.usuario = ''
+  errores.clave = ''
+}
 
 const filtroRol = ref('')
 const filtroArea = ref('')
@@ -103,14 +111,14 @@ function limpiar() {
   correo.value = ''
   usuario.value = ''
   clave.value = ''
-  errorForm.value = ''
+  limpiarErrores()
 }
 
 function editar(tipo, id) {
   const perfil = tipo === 'pro' ? buscarPro(id) : buscarAlumno(id)
   const cuenta = cuentaDe(tipo, id)
   editando.value = tipo + ':' + id
-  errorForm.value = ''
+  limpiarErrores()
   rol.value = tipo
   area.value = perfil?.area || ''
   nombre.value = perfil?.nombre || ''
@@ -139,38 +147,42 @@ async function eliminar(tipo, id) {
 }
 
 async function guardarForm() {
-  errorForm.value = ''
+  limpiarErrores()
+  let hayError = false
 
+  if (rol.value === 'pro' && !area.value) {
+    errores.area = 'Elige el área del profesional'
+    hayError = true
+  }
   if (nombre.value.trim().length < 4) {
-    errorForm.value = 'Escribe nombre y apellido'
-    return
+    errores.nombre = 'Escribe nombre y apellido'
+    hayError = true
   }
   if (!CORREO.test(correo.value.trim())) {
-    errorForm.value = 'Correo no válido'
-    return
-  }
-  if (usuario.value.trim().length < 4) {
-    errorForm.value = 'Usuario mínimo 4 letras'
-    return
-  }
-  if (clave.value.trim().length < 4) {
-    errorForm.value = 'Clave mínima 4 letras'
-    return
-  }
-  if (rol.value === 'pro' && !area.value) {
-    errorForm.value = 'Elige el área del profesional'
-    return
+    errores.correo = 'Correo no válido'
+    hayError = true
   }
 
+  const textoUsuario = usuario.value.trim()
   const usuarioRepetido = DB.cuentas.some(c => {
-    if (c.usuario !== usuario.value.trim()) return false
+    if (c.usuario !== textoUsuario) return false
     if (!editando.value) return true
     return (rolCuenta(c.rol) + ':' + c.perfil) !== editando.value
   })
-  if (usuarioRepetido) {
-    errorForm.value = 'Ese usuario ya existe'
-    return
+  if (textoUsuario.length < 4) {
+    errores.usuario = 'Usuario mínimo 4 letras'
+    hayError = true
+  } else if (usuarioRepetido) {
+    errores.usuario = 'Ese usuario ya existe'
+    hayError = true
   }
+
+  if (clave.value.trim().length < 4) {
+    errores.clave = 'Clave mínima 4 letras'
+    hayError = true
+  }
+
+  if (hayError) return
 
   if (editando.value) {
     const [tipoViejo, idViejo] = editando.value.split(':')
@@ -250,33 +262,48 @@ async function guardarForm() {
         <form @submit.prevent="guardarForm" novalidate>
           <div class="campo">
             <label>Rol</label>
-            <select v-model="rol" :disabled="!!editando" @change="errorForm = ''">
+            <select v-model="rol" :disabled="!!editando" @change="limpiarErrores">
               <option value="alumno">Alumno</option>
               <option value="pro">Profesional</option>
             </select>
           </div>
           <div v-if="rol === 'pro'" class="campo">
             <label>Área</label>
-            <select v-model="area">
+            <select v-model="area" @change="errores.area = ''">
               <option value="">Elige un área</option>
               <option v-for="a in areasDisponibles" :key="a" :value="a">{{ a }}</option>
             </select>
             <p style="color:var(--gris);font-size:.8rem;margin:6px 0 0">
               Los servicios de esta área quedarán a cargo del profesional.
             </p>
+            <small v-if="errores.area">{{ errores.area }}</small>
           </div>
-          <div class="campo"><label>Nombre</label><input v-model="nombre"></div>
-          <div class="campo"><label>Correo</label><input v-model="correo"></div>
-          <div class="campo"><label>Usuario</label><input v-model="usuario"></div>
-          <div class="campo"><label>Clave</label><input v-model="clave"></div>
+          <div class="campo">
+            <label>Nombre</label>
+            <input v-model="nombre" @input="errores.nombre = ''">
+            <small v-if="errores.nombre">{{ errores.nombre }}</small>
+          </div>
+          <div class="campo">
+            <label>Correo</label>
+            <input v-model="correo" @input="errores.correo = ''">
+            <small v-if="errores.correo">{{ errores.correo }}</small>
+          </div>
+          <div class="campo">
+            <label>Usuario</label>
+            <input v-model="usuario" @input="errores.usuario = ''">
+            <small v-if="errores.usuario">{{ errores.usuario }}</small>
+          </div>
+          <div class="campo">
+            <label>Clave</label>
+            <input v-model="clave" @input="errores.clave = ''">
+            <small v-if="errores.clave">{{ errores.clave }}</small>
+          </div>
           <div style="display:flex;gap:6px">
             <button type="submit">Guardar</button>
             <button type="button" class="btn-gris" @click="limpiar">Limpiar</button>
           </div>
         </form>
       </div>
-
-      <p v-if="errorForm" class="error-formulario">{{ errorForm }}</p>
 
       <div class="tarjeta">
         <h2>Lista</h2>
